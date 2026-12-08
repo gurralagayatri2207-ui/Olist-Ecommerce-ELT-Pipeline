@@ -1,0 +1,46 @@
+# --- Secrets and credentials (never commit) ---
+.env
+.env.*
+!.env.example
+kaggle.json
+*.pem
+*.key
+.pgpass
+
+# --- Python ---
+.venv/
+.venv-*/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+
+# --- Data: the Olist CSVs are downloaded from Kaggle (CC BY-NC-SA 4.0, ~120 MB), not redistributed ---
+data/raw/*
+!data/raw/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
+data/curated/*
+!data/curated/.gitkeep
+/olist-download.zip
+*.zip
+
+# --- Run output ---
+logs/*
+!logs/.gitkeep
+*.log
+*.tmp
+
+# --- Editors / OS / Claude Code local files ---
+.vscode/*
+!.vscode/settings.json
+.idea/
+.DS_Store
+Thumbs.db
+.claude/settings.local.json
+
+# --- Personal notes not part of the project ---
+/python basics.txt

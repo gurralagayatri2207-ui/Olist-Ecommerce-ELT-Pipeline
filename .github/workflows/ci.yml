@@ -1,0 +1,41 @@
+# CI for the Olist E-Commerce ELT Data Pipeline.
+# The Olist CSVs are not committed (CC BY-NC-SA licence, ~120 MB), so the live test that needs them is skipped here;
+# the live loader test runs against a throwaway PostgreSQL service.
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: olist
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: olist_test_scratch
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U olist -d olist_test_scratch"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      POSTGRES_HOST: localhost
+      POSTGRES_PORT: "5432"
+      POSTGRES_USER: olist
+      POSTGRES_PASSWORD: ci-only-password
+      OLIST_TEST_POSTGRES_DB: olist_test_scratch
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - run: python -m pip check
+      - run: docker compose -f docker/compose.yml config --quiet
+        env:
+          POSTGRES_PASSWORD: ci-only-password
+      - run: python -m pytest -q -rs

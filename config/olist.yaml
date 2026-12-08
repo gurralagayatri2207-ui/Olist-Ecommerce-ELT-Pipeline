@@ -1,0 +1,299 @@
+{
+  "customers": {
+    "file": "olist_customers_dataset.csv",
+    "columns": {
+      "customer_id": {
+        "type": "text",
+        "critical": true
+      },
+      "customer_unique_id": {
+        "type": "text",
+        "critical": true
+      },
+      "customer_zip_code_prefix": {
+        "type": "zip",
+        "critical": true
+      },
+      "customer_city": {
+        "type": "text",
+        "critical": true
+      },
+      "customer_state": {
+        "type": "text",
+        "critical": true
+      }
+    },
+    "key": [
+      "customer_id"
+    ],
+    "references": {}
+  },
+  "orders": {
+    "file": "olist_orders_dataset.csv",
+    "columns": {
+      "order_id": {
+        "type": "text",
+        "critical": true
+      },
+      "customer_id": {
+        "type": "text",
+        "critical": true
+      },
+      "order_status": {
+        "type": "text",
+        "critical": true
+      },
+      "order_purchase_timestamp": {
+        "type": "timestamp",
+        "critical": true
+      },
+      "order_approved_at": {
+        "type": "timestamp",
+        "critical": false
+      },
+      "order_delivered_carrier_date": {
+        "type": "timestamp",
+        "critical": false
+      },
+      "order_delivered_customer_date": {
+        "type": "timestamp",
+        "critical": false
+      },
+      "order_estimated_delivery_date": {
+        "type": "timestamp",
+        "critical": true
+      }
+    },
+    "key": [
+      "order_id"
+    ],
+    "references": {
+      "customer_id": "customers.customer_id"
+    }
+  },
+  "order_items": {
+    "file": "olist_order_items_dataset.csv",
+    "columns": {
+      "order_id": {
+        "type": "text",
+        "critical": true
+      },
+      "order_item_id": {
+        "type": "positive",
+        "critical": true
+      },
+      "product_id": {
+        "type": "text",
+        "critical": true
+      },
+      "seller_id": {
+        "type": "text",
+        "critical": true
+      },
+      "shipping_limit_date": {
+        "type": "timestamp",
+        "critical": true
+      },
+      "price": {
+        "type": "money",
+        "critical": true
+      },
+      "freight_value": {
+        "type": "money",
+        "critical": true
+      }
+    },
+    "key": [
+      "order_id",
+      "order_item_id"
+    ],
+    "references": {
+      "order_id": "orders.order_id",
+      "product_id": "products.product_id",
+      "seller_id": "sellers.seller_id"
+    }
+  },
+  "order_payments": {
+    "file": "olist_order_payments_dataset.csv",
+    "columns": {
+      "order_id": {
+        "type": "text",
+        "critical": true
+      },
+      "payment_sequential": {
+        "type": "positive",
+        "critical": true
+      },
+      "payment_type": {
+        "type": "text",
+        "critical": true
+      },
+      "payment_installments": {
+        "type": "integer",
+        "critical": true
+      },
+      "payment_value": {
+        "type": "money",
+        "critical": true
+      }
+    },
+    "key": [
+      "order_id",
+      "payment_sequential"
+    ],
+    "references": {
+      "order_id": "orders.order_id"
+    }
+  },
+  "order_reviews": {
+    "file": "olist_order_reviews_dataset.csv",
+    "columns": {
+      "review_id": {
+        "type": "text",
+        "critical": true
+      },
+      "order_id": {
+        "type": "text",
+        "critical": true
+      },
+      "review_score": {
+        "type": "score",
+        "critical": true
+      },
+      "review_comment_title": {
+        "type": "text",
+        "critical": false
+      },
+      "review_comment_message": {
+        "type": "text",
+        "critical": false
+      },
+      "review_creation_date": {
+        "type": "timestamp",
+        "critical": true
+      },
+      "review_answer_timestamp": {
+        "type": "timestamp",
+        "critical": true
+      }
+    },
+    "key": [],
+    "references": {
+      "order_id": "orders.order_id"
+    }
+  },
+  "products": {
+    "file": "olist_products_dataset.csv",
+    "columns": {
+      "product_id": {
+        "type": "text",
+        "critical": true
+      },
+      "product_category_name": {
+        "type": "text",
+        "critical": false
+      },
+      "product_name_lenght": {
+        "type": "integer",
+        "critical": false
+      },
+      "product_description_lenght": {
+        "type": "integer",
+        "critical": false
+      },
+      "product_photos_qty": {
+        "type": "integer",
+        "critical": false
+      },
+      "product_weight_g": {
+        "type": "integer",
+        "critical": false
+      },
+      "product_length_cm": {
+        "type": "integer",
+        "critical": false
+      },
+      "product_height_cm": {
+        "type": "integer",
+        "critical": false
+      },
+      "product_width_cm": {
+        "type": "integer",
+        "critical": false
+      }
+    },
+    "key": [
+      "product_id"
+    ],
+    "references": {}
+  },
+  "sellers": {
+    "file": "olist_sellers_dataset.csv",
+    "columns": {
+      "seller_id": {
+        "type": "text",
+        "critical": true
+      },
+      "seller_zip_code_prefix": {
+        "type": "zip",
+        "critical": true
+      },
+      "seller_city": {
+        "type": "text",
+        "critical": true
+      },
+      "seller_state": {
+        "type": "text",
+        "critical": true
+      }
+    },
+    "key": [
+      "seller_id"
+    ],
+    "references": {}
+  },
+  "geolocation": {
+    "file": "olist_geolocation_dataset.csv",
+    "columns": {
+      "geolocation_zip_code_prefix": {
+        "type": "zip",
+        "critical": true
+      },
+      "geolocation_lat": {
+        "type": "latitude",
+        "critical": true
+      },
+      "geolocation_lng": {
+        "type": "longitude",
+        "critical": true
+      },
+      "geolocation_city": {
+        "type": "text",
+        "critical": true
+      },
+      "geolocation_state": {
+        "type": "text",
+        "critical": true
+      }
+    },
+    "key": [],
+    "references": {}
+  },
+  "category_translation": {
+    "file": "product_category_name_translation.csv",
+    "columns": {
+      "product_category_name": {
+        "type": "text",
+        "critical": true
+      },
+      "product_category_name_english": {
+        "type": "text",
+        "critical": true
+      }
+    },
+    "key": [
+      "product_category_name"
+    ],
+    "references": {}
+  }
+}
