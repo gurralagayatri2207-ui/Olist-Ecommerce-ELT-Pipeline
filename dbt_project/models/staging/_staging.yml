@@ -1,0 +1,249 @@
+version: 2
+
+models:
+  - name: stg_orders
+    description: >
+      One row per order, any status (99,441). Reuses `mart.fct_orders`, where items, payments and reviews were
+      already aggregated to order grain, so joining this model at order grain never fans out.
+      {{ doc('kpi_valid_order') }}
+    columns:
+      - name: order_id
+        description: Primary key.
+        tests: [unique, not_null]
+      - name: customer_id
+        description: Per-order customer id from Olist (new for every order; do not count customers with it).
+      - name: customer_unique_id
+        description: Real customer identifier.
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_customers')
+                field: customer_unique_id
+      - name: customer_state
+        description: Delivery (customer) state of this order, two-letter UF code.
+        tests: [not_null]
+      - name: customer_city
+        description: Delivery city of this order.
+      - name: order_status
+        description: Olist order status.
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [delivered, shipped, canceled, unavailable, invoiced, processing, created, approved]
+      - name: is_revenue_order
+        description: Status is not canceled/unavailable (rule owned by the warehouse; re-checked by a test).
+      - name: has_items
+        description: The order has at least one order item.
+      - name: is_valid_sale
+        description: "{{ doc('kpi_valid_order') }}"
+        tests: [not_null]
+      - name: is_delivered
+        description: "{{ doc('kpi_delivered_order') }}"
+      - name: purchased_at
+        description: Purchase timestamp (local Brazil time as delivered by Olist).
+        tests: [not_null]
+      - name: purchase_date
+        description: Purchase calendar date.
+      - name: purchase_month
+        description: First day of the purchase month.
+      - name: purchase_iso_day_of_week
+        description: ISO day of week of the purchase (1 = Monday … 7 = Sunday).
+      - name: purchase_day_name
+        description: Day name of the purchase.
+      - name: purchase_hour
+        description: Hour of day of the purchase (0-23).
+      - name: approved_at
+        description: Payment approval timestamp.
+      - name: delivered_to_carrier_at
+        description: Hand-over to the carrier.
+      - name: delivered_to_customer_at
+        description: Delivery to the customer.
+      - name: estimated_delivery_at
+        description: Delivery date promised at purchase.
+      - name: item_count
+        description: Number of items in the order.
+      - name: distinct_sellers
+        description: Number of distinct sellers in the order.
+      - name: product_value
+        description: Σ item price of the order.
+      - name: freight_value
+        description: Σ item freight of the order.
+      - name: gross_order_value
+        description: Σ (price + freight) of the order's items.
+        tests: [is_non_negative]
+      - name: payment_total
+        description: Σ payment value of the order.
+      - name: payment_count
+        description: Number of payment transactions.
+      - name: primary_payment_type
+        description: Payment type that paid the largest share of the order.
+      - name: max_installments
+        description: Largest installment count among the order's payments.
+      - name: avg_review_score
+        description: Mean review score of the order (some orders have more than one review).
+      - name: latest_review_score
+        description: Score of the most recently answered review.
+      - name: review_count
+        description: Number of reviews of the order.
+      - name: delivery_days
+        description: "{{ doc('kpi_delivery_days') }}"
+      - name: estimated_delivery_days
+        description: Promised delivery time in calendar days.
+      - name: days_vs_estimate
+        description: "{{ doc('kpi_days_vs_estimate') }}"
+      - name: is_delivered_late
+        description: "{{ doc('kpi_late_delivery') }}"
+
+  - name: stg_order_items
+    description: One row per order item (112,650), any order status. Reuses `mart.fct_order_items`.
+    columns:
+      - name: order_item_key
+        description: Primary key, `order_id-order_item_id`.
+        tests: [unique, not_null]
+      - name: order_id
+        description: Order of the item.
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_orders')
+                field: order_id
+      - name: order_item_id
+        description: Sequence of the item within its order.
+      - name: product_id
+        description: Product sold.
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_products')
+                field: product_id
+      - name: seller_id
+        description: Seller of the item.
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_sellers')
+                field: seller_id
+      - name: customer_unique_id
+        description: Buying customer.
+      - name: order_status
+        description: Status of the item's order.
+      - name: is_revenue_order
+        description: The item's order counts toward revenue (its order has items by definition, so it is a valid sale).
+      - name: purchase_date
+        description: Purchase date of the order.
+      - name: category
+        description: English product category ('unknown' when missing).
+        tests: [not_null]
+      - name: customer_state
+        description: Delivery state.
+      - name: seller_state
+        description: Seller state.
+      - name: is_same_state
+        description: Seller and customer are in the same state.
+      - name: shipping_limit_at
+        description: Seller's deadline to hand the item to the carrier.
+      - name: price
+        description: Item price (BRL).
+        tests: [not_null, is_non_negative]
+      - name: freight_value
+        description: Item freight (BRL).
+        tests: [not_null, is_non_negative]
+      - name: item_total
+        description: price + freight_value.
+
+  - name: stg_payments
+    description: >
+      One row per payment transaction (103,886). Finer than order grain: an order can use several payment
+      methods, so aggregate payments before joining them to orders.
+    columns:
+      - name: payment_key
+        description: Primary key, `order_id-payment_sequential`.
+        tests: [unique, not_null]
+      - name: order_id
+        description: Paid order.
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_orders')
+                field: order_id
+      - name: payment_sequential
+        description: Sequence of the payment within the order.
+      - name: payment_type
+        description: Payment method.
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [credit_card, boleto, voucher, debit_card, not_defined]
+      - name: payment_installments
+        description: Number of installments.
+      - name: payment_value
+        description: Payment amount (BRL).
+        tests: [not_null, is_non_negative]
+
+  - name: stg_customers
+    description: "One row per real customer (96,096). {{ doc('kpi_unique_customer') }}"
+    columns:
+      - name: customer_unique_id
+        description: Primary key.
+        tests: [unique, not_null]
+      - name: customer_zip_code_prefix
+        description: ZIP prefix of the most recent order.
+      - name: customer_city
+        description: City of the most recent order.
+      - name: customer_state
+        description: State of the most recent order.
+        tests: [not_null]
+      - name: customer_latitude
+        description: Mean latitude of the ZIP prefix (null if the prefix has no geolocation).
+      - name: customer_longitude
+        description: Mean longitude of the ZIP prefix.
+
+  - name: stg_products
+    description: One row per product (32,951) with English category and weight band.
+    columns:
+      - name: product_id
+        description: Primary key.
+        tests: [unique, not_null]
+      - name: category
+        description: English category; Portuguese name if untranslated; 'unknown' if missing.
+        tests: [not_null]
+      - name: category_portuguese
+        description: Original Olist category name.
+      - name: is_category_translated
+        description: The category has an English translation.
+      - name: product_photos_qty
+        description: Number of product photos.
+      - name: product_weight_g
+        description: Weight in grams.
+      - name: product_volume_cm3
+        description: Length × height × width in cm³.
+      - name: weight_band
+        description: Weight band used for freight analysis.
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['0-500 g', '501 g-1 kg', '1-2 kg', '2-5 kg', '5-10 kg', '10 kg+', 'unknown']
+      - name: weight_band_order
+        description: Sort order of weight_band (1 = lightest, 7 = unknown).
+
+  - name: stg_sellers
+    description: One row per seller (3,095).
+    columns:
+      - name: seller_id
+        description: Primary key.
+        tests: [unique, not_null]
+      - name: seller_zip_code_prefix
+        description: Seller ZIP prefix.
+      - name: seller_city
+        description: Seller city.
+      - name: seller_state
+        description: Seller state.
+        tests: [not_null]

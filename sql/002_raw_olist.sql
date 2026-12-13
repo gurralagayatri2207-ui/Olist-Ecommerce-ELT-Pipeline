@@ -10,6 +10,8 @@ CREATE TABLE IF NOT EXISTS raw.olist_ingested_files (
     PRIMARY KEY (source_file, source_sha256)
 );
 
+ALTER TABLE raw.olist_ingested_files ADD COLUMN IF NOT EXISTS activated_at timestamptz;
+
 CREATE TABLE IF NOT EXISTS raw.customers (
     customer_id text NOT NULL,
     customer_unique_id text NOT NULL,

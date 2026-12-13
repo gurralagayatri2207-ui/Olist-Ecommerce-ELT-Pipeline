@@ -206,6 +206,14 @@ def test_postgres_preserves_empty_fields_duplicates_and_rollback(tmp_path):
                     counts = {row[0]: row[2:5] for row in cursor.fetchall()}
                     assert counts[source.name] == (2, 2, True)
                     assert counts["olist_orders_dataset.csv"] == (None, 0, False)
+                    cursor.execute("""
+                        INSERT INTO raw.olist_ingested_files (source_file,source_sha256,source_rows,source_bytes,loaded_at)
+                        VALUES (%s, repeat('a',64), 1, 1, clock_timestamp())
+                    """, (source.name,))
+                    ingestion.activate_source(cursor, source)
+                    cursor.execute("""SELECT source_sha256 FROM raw.olist_ingested_files
+                                      ORDER BY coalesce(activated_at, loaded_at) DESC LIMIT 1""")
+                    assert cursor.fetchone()[0] == source.digest
             finally:
                 transaction.rollback()
             assert connection.exec_driver_sql("SELECT to_regnamespace('raw')").scalar_one() is None

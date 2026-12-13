@@ -1,0 +1,214 @@
+version: 2
+
+models:
+  - name: customer_profiles
+    description: >
+      **Business questions:** Who are our customers and how do they buy? One row per real customer with order
+      counts, revenue, timing and preferences. Base model: purchasing and repeat status are defined here once
+      and reused by every other customer model. {{ doc('kpi_unique_customer') }}
+    columns:
+      - name: customer_unique_id
+        description: Primary key.
+        tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_customers')
+                field: customer_unique_id
+      - name: home_state
+        description: State of the customer's most recent order.
+        tests: [not_null]
+      - name: home_city
+        description: City of the customer's most recent order.
+      - name: total_orders
+        description: Orders in any status.
+        tests: [not_null]
+      - name: canceled_or_unavailable_orders
+        description: Orders that were canceled or unavailable.
+      - name: valid_orders
+        description: "{{ doc('kpi_valid_order') }}"
+        tests: [not_null, is_non_negative]
+      - name: items_bought
+        description: Items in valid orders.
+      - name: gross_revenue
+        description: "Customer lifetime gross revenue. {{ doc('kpi_gross_revenue') }}"
+        tests: [not_null, is_non_negative]
+      - name: product_revenue
+        description: Lifetime product revenue (excluding freight).
+      - name: avg_order_value
+        description: gross_revenue ÷ valid_orders (null for non-purchasing customers).
+      - name: first_purchase_at
+        description: First valid order.
+      - name: last_purchase_at
+        description: Most recent valid order.
+      - name: days_to_second_purchase
+        description: "{{ doc('kpi_days_to_second_purchase') }} Null for one-time customers."
+        tests: [is_non_negative]
+      - name: customer_lifespan_days
+        description: Days between the first and last valid order.
+      - name: distinct_categories
+        description: Distinct product categories bought in valid orders.
+      - name: preferred_payment_type
+        description: Most frequent primary payment method of the customer's valid orders.
+      - name: avg_review_score
+        description: "{{ doc('kpi_review_score') }}"
+      - name: is_purchasing_customer
+        description: "{{ doc('kpi_purchasing_customer') }}"
+        tests: [not_null]
+      - name: is_repeat_customer
+        description: "{{ doc('kpi_repeat_customer') }}"
+        tests: [not_null]
+      - name: purchase_frequency_band
+        description: Number of valid orders as a band ('0 orders', '1 order', '2 orders', '3 orders', '4+ orders').
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['0 orders', '1 order', '2 orders', '3 orders', '4+ orders']
+
+  - name: customer_kpi_summary
+    description: >
+      **Business questions:** How many unique customers do we have, how many come back, and how much of the
+      revenue do returning customers bring? One row of headline customer KPIs.
+      {{ doc('kpi_repeat_customer') }}
+    columns:
+      - name: kpi_scope
+        description: Primary key; always 'all_time'.
+        tests: [unique, not_null]
+      - name: total_unique_customers
+        description: "{{ doc('kpi_unique_customer') }}"
+        tests: [not_null]
+      - name: purchasing_customers
+        description: "{{ doc('kpi_purchasing_customer') }}"
+      - name: non_purchasing_customers
+        description: Customers whose every order was canceled, unavailable or empty.
+      - name: repeat_customers
+        description: "{{ doc('kpi_repeat_customer') }}"
+      - name: repeat_customer_rate_pct
+        description: Repeat customers ÷ purchasing customers × 100.
+        tests: [is_percentage]
+      - name: avg_orders_per_customer
+        description: Valid orders per purchasing customer.
+      - name: avg_revenue_per_customer
+        description: Gross revenue per purchasing customer.
+      - name: repeat_customer_revenue_pct
+        description: Share of gross revenue from repeat customers.
+        tests: [is_percentage]
+      - name: avg_days_to_second_purchase
+        description: "Mean over repeat customers. {{ doc('kpi_days_to_second_purchase') }}"
+      - name: median_days_to_second_purchase
+        description: Median over repeat customers.
+      - name: states_with_customers
+        description: Number of states with at least one customer.
+
+  - name: customer_repeat_analysis
+    description: >
+      **Business questions:** How concentrated is purchasing, how much are repeat buyers worth, and how soon do
+      they come back? Purchasing customers grouped by number of valid orders (1, 2, 3, 4+).
+    columns:
+      - name: purchase_frequency_band
+        description: Primary key; number of valid orders as a band.
+        tests:
+          - unique
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['1 order', '2 orders', '3 orders', '4+ orders']
+      - name: band_order
+        description: Sort order (smallest order count in the band).
+      - name: is_repeat_band
+        description: The band holds repeat customers (2+ valid orders).
+      - name: customers
+        description: Customers in the band.
+        tests: [not_null, is_non_negative]
+      - name: pct_of_customers
+        description: Share of purchasing customers.
+        tests: [is_percentage]
+      - name: valid_orders
+        description: Valid orders placed by the band.
+      - name: gross_revenue
+        description: Gross revenue from the band.
+      - name: pct_of_revenue
+        description: Share of total gross revenue.
+        tests: [is_percentage]
+      - name: avg_revenue_per_customer
+        description: Mean lifetime gross revenue per customer.
+      - name: avg_order_value
+        description: gross_revenue ÷ valid_orders.
+      - name: avg_distinct_categories
+        description: Mean distinct categories bought per customer.
+      - name: avg_days_to_second_purchase
+        description: Mean days to the second order (null for '1 order').
+      - name: median_days_to_second_purchase
+        description: Median days to the second order (null for '1 order').
+      - name: avg_review_score
+        description: "{{ doc('kpi_review_score') }}"
+
+  - name: customer_geography
+    description: >
+      **Business questions:** Where are our customers and revenue, and which states buy most and return most?
+      One row per delivery state of valid orders. Orders and revenue sum exactly to the totals; a customer
+      who ordered to two states counts in both, so customers summed over states slightly exceed the total.
+    columns:
+      - name: customer_state
+        description: Primary key; delivery state (UF).
+        tests: [unique, not_null]
+      - name: customers
+        description: Distinct customers with a valid order delivered to the state.
+        tests: [not_null]
+      - name: repeat_customers
+        description: Of those, customers who are repeat customers (overall definition).
+      - name: valid_orders
+        description: Valid orders delivered to the state.
+      - name: gross_revenue
+        description: "{{ doc('kpi_gross_revenue') }}"
+        tests: [not_null, is_non_negative]
+      - name: pct_of_orders
+        description: Share of all valid orders.
+        tests: [is_percentage]
+      - name: pct_of_revenue
+        description: Share of total gross revenue.
+        tests: [is_percentage]
+      - name: average_order_value
+        description: "{{ doc('kpi_average_order_value') }}"
+      - name: revenue_per_customer
+        description: gross_revenue ÷ customers.
+      - name: repeat_customer_rate_pct
+        description: repeat_customers ÷ customers × 100.
+        tests: [is_percentage]
+      - name: avg_review_score
+        description: "{{ doc('kpi_review_score') }}"
+      - name: revenue_rank
+        description: Rank by gross revenue (1 = largest).
+
+  - name: customer_purchase_patterns
+    description: >
+      **Business questions:** When do customers buy? Valid orders by day of week and hour of day, on a
+      complete 7 × 24 grid (168 rows), for campaign and staffing timing.
+    columns:
+      - name: time_slot_key
+        description: Primary key, `<iso day>-<hour>` (e.g. '1-09' = Monday 09:00-09:59).
+        tests: [unique, not_null]
+      - name: purchase_iso_day_of_week
+        description: ISO day of week (1 = Monday … 7 = Sunday).
+        tests: [not_null]
+      - name: purchase_day_name
+        description: Day name.
+      - name: is_weekend
+        description: Saturday or Sunday.
+      - name: purchase_hour
+        description: Hour of day (0-23).
+        tests: [not_null]
+      - name: day_part
+        description: Night (00-05), morning (06-11), afternoon (12-17) or evening (18-23).
+      - name: valid_orders
+        description: Valid orders placed in the slot.
+        tests: [not_null, is_non_negative]
+      - name: gross_revenue
+        description: Gross revenue of those orders.
+      - name: average_order_value
+        description: "{{ doc('kpi_average_order_value') }}"
+      - name: pct_of_orders
+        description: Share of all valid orders.
+        tests: [is_percentage]

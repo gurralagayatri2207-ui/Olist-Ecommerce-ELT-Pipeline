@@ -119,7 +119,9 @@ def test_file_error_is_reported(samples, body, status):
     assert result["tables"]["payments"]["rows"] == 2
 
 
-def test_cli_writes_both_reports(samples):
+def test_cli_writes_both_reports(samples, monkeypatch):
+    # This minimal custom manifest has no purchase timestamp.
+    monkeypatch.setenv("OLIST_MIN_PURCHASE_DATE", "")
     directory, manifest = samples
     config = directory / "config.yml"
     config.write_text(yaml.safe_dump(manifest), encoding="utf-8")

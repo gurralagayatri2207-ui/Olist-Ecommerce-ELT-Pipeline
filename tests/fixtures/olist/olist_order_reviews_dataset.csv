@@ -1,0 +1,5 @@
+review_id,order_id,review_score,review_comment_title,review_comment_message,review_creation_date,review_answer_timestamp
+r0,o0,5,,nice,2018-01-06 12:00:00,2018-01-07 12:00:00
+r1,o1,2,,nice,2018-03-06 12:00:00,2018-03-07 12:00:00
+r2,o2,1,,nice,2018-01-06 12:00:00,2018-01-07 12:00:00
+r4,o0,3,,ok,2018-01-07 12:00:00,2018-01-08 12:00:00

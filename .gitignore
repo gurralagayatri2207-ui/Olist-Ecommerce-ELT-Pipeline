@@ -28,6 +28,12 @@ data/curated/*
 /olist-download.zip
 *.zip
 
+# --- dbt generated artifacts (compiled SQL, manifest, docs, packages, user id) ---
+dbt_project/target/
+dbt_project/dbt_packages/
+dbt_project/logs/
+dbt_project/.user.yml
+
 # --- Run output ---
 logs/*
 !logs/.gitkeep

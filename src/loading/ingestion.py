@@ -1,5 +1,6 @@
 """Load immutable Olist file versions into PostgreSQL RAW tables."""
 import csv
+import os
 from contextlib import closing
 from dataclasses import dataclass
 from hashlib import sha256
@@ -7,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import psycopg2
+from dotenv import dotenv_values
 from psycopg2 import errors, sql
 from sqlalchemy import exc
 from sqlalchemy.engine import Engine
@@ -14,7 +16,7 @@ from sqlalchemy.engine import Engine
 from src.extraction.csv_files import discover, read_csv
 from src.loading.postgres import create_postgres_engine
 
-WAREHOUSE = "ecommerce_dw"
+WAREHOUSE = os.getenv("POSTGRES_DB") or dotenv_values(".env").get("POSTGRES_DB") or "ecommerce_dw"
 RAW_DDL = Path(__file__).resolve().parents[2] / "sql" / "002_raw_olist.sql"
 
 
@@ -174,6 +176,16 @@ def load_source(cursor: Any, source: Source) -> tuple[str, int]:
     return "loaded", reconcile(cursor, source)
 
 
+def activate_source(cursor: Any, source: Source) -> None:
+    cursor.execute("""
+        UPDATE raw.olist_ingested_files SET activated_at = clock_timestamp()
+        WHERE source_file = %s AND source_sha256 = %s AND source_sha256 <> (
+            SELECT source_sha256 FROM raw.olist_ingested_files WHERE source_file = %s
+            ORDER BY coalesce(activated_at, loaded_at) DESC, source_sha256 DESC LIMIT 1
+        )
+    """, (source.name, source.digest, source.name))
+
+
 def ingest(sources: list[Source], report: dict[str, Any]) -> None:
     engine = create_postgres_engine(database=WAREHOUSE)
     try:
@@ -190,6 +202,9 @@ def ingest(sources: list[Source], report: dict[str, Any]) -> None:
                 for source in sources:
                     report["active_file"] = source.name
                     outcomes.append(load_source(cursor, source))
+                # Activate the exact batch, including a return to an older, already stored version.
+                for source in sources:
+                    activate_source(cursor, source)
                 report.pop("active_file", None)
                 report["phase"] = "commit"
         for item, (status, loaded_rows) in zip(report["files"], outcomes, strict=True):

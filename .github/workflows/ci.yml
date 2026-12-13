@@ -7,6 +7,9 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -39,3 +42,16 @@ jobs:
         env:
           POSTGRES_PASSWORD: ci-only-password
       - run: python -m pytest -q -rs
+      - name: Build and replay synthetic orders
+        env:
+          OLIST_DATA_DIR: tests/fixtures/olist
+          OLIST_MIN_PURCHASE_DATE: "2018-03-01"
+          POSTGRES_DB: olist_fixture
+        run: |
+          python -m src.pipeline
+          python -m src.pipeline --skip-analytics
+          PGPASSWORD="$POSTGRES_PASSWORD" psql -h localhost -U olist -d olist_fixture -v ON_ERROR_STOP=1 -f tests/fixture_checks.sql
+      - name: Import DAG in Airflow
+        run: |
+          docker run --rm --network none -v "$PWD/dags:/opt/airflow/dags:ro" --entrypoint python apache/airflow:3.2.1-python3.13 \
+            -c "import runpy; dag=runpy.run_path('/opt/airflow/dags/olist.py')['dag']; assert len(dag.tasks)==5"

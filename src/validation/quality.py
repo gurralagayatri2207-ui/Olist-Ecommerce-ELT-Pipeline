@@ -1,9 +1,10 @@
 """Profile Olist CSVs and check column domains and relational integrity."""
 import csv
+import hashlib
 import logging
 import re
 from collections import Counter
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
@@ -45,7 +46,7 @@ def parse_value(value: str, kind: str) -> object:
 
 
 def inspect_dataset(
-    directory: Path, manifest: dict[str, Any]
+    directory: Path, manifest: dict[str, Any], min_purchase_date: date | None = None
 ) -> dict[str, Any]:
     files = discover(directory, [spec["file"] for spec in manifest.values()])
     lookup_columns = {table: set() for table in manifest}
@@ -64,11 +65,21 @@ def inspect_dataset(
             LOGGER.warning("Missing %s", filename)
             continue
         try:
-            result, parents, foreign = profile(files[filename], spec, lookup_columns[table])
+            path = files[filename]
+            before = path.stat()
+            result, parents, foreign = profile(path, spec, lookup_columns[table])
+            with path.open("rb") as stream:
+                result["sha256"] = hashlib.file_digest(stream, "sha256").hexdigest()
+            after = path.stat()
+            if (before.st_ino, before.st_size, before.st_mtime_ns) != (after.st_ino, after.st_size, after.st_mtime_ns):
+                raise ValueError("CSV changed during validation")
         except (OSError, UnicodeError, csv.Error, ValueError) as exc:
             results[table] = {"file": filename, "status": "unreadable", "rows": None, "error": str(exc)}
             LOGGER.error("%s: %s", filename, exc)
             continue
+        if table == "orders" and min_purchase_date and result["status"] == "profiled":
+            if (result.get("latest_purchase_date") or "") < min_purchase_date.isoformat():
+                result.update(status="stale", error=f"Expected purchases through {min_purchase_date} or later")
         results[table] = {"file": filename, **result}
         parent_values[table] = parents
         foreign_values[table] = foreign
@@ -91,6 +102,7 @@ def inspect_dataset(
     failed = any(
         item["status"] != "profiled"
         or item["rows"] == 0
+        or item["extra_columns"]
         or item["duplicate_keys"]
         or any(item["critical_nulls"].values())
         or any(item["invalid_values"].values())
@@ -114,6 +126,7 @@ def profile(path: Path, spec: dict[str, Any], lookup: set[str]) -> tuple[dict, d
         unique_keys = set()
         parents = {column: set() for column in lookup}
         foreign = {column: Counter() for column in spec["references"]}
+        latest = None
         row_count = duplicate_rows = duplicate_keys = 0
 
         for _, row in records:
@@ -135,6 +148,9 @@ def profile(path: Path, spec: dict[str, Any], lookup: set[str]) -> tuple[dict, d
                     continue
                 types[column][type(parsed[column]).__name__] += 1
 
+            purchased = parsed.get("order_purchase_timestamp")
+            if purchased and (latest is None or purchased > latest):
+                latest = purchased
             key_columns = spec["key"]
             if key_columns and all(column in parsed for column in key_columns):
                 key = tuple(parsed[column] for column in key_columns)
@@ -150,6 +166,7 @@ def profile(path: Path, spec: dict[str, Any], lookup: set[str]) -> tuple[dict, d
     return {
         "status": "profiled",
         "rows": row_count,
+        "latest_purchase_date": latest.date().isoformat() if latest else None,
         "columns": len(header),
         "data_types": {column: dict(counts) for column, counts in types.items()},
         "nulls": nulls,

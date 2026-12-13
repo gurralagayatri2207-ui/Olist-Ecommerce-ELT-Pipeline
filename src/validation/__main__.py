@@ -3,6 +3,7 @@ import argparse
 import json
 import logging
 import os
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -26,7 +27,7 @@ def markdown(report: dict[str, Any]) -> str:
         lines.append("| " + " | ".join("—" if value is None else str(value) for value in values) + " |")
     findings = []
     for item in report["tables"].values():
-        issues = [str(item[key]) for key in ("error", "missing_columns") if key in item]
+        issues = [str(item[key]) for key in ("error", "missing_columns", "extra_columns") if item.get(key)]
         issues.extend(f"{column} ({count:,} {label})"
                       for key, label in (("critical_nulls", "critical nulls"), ("invalid_values", "invalid"))
                       for column, count in item.get(key, {}).items() if count)
@@ -52,7 +53,8 @@ def main() -> int:
     try:
         with args.config.open(encoding="utf-8") as source:
             manifest = yaml.safe_load(source)
-        report = inspect_dataset(args.input, manifest)
+        floor = os.getenv("OLIST_MIN_PURCHASE_DATE", local.get("OLIST_MIN_PURCHASE_DATE"))
+        report = inspect_dataset(args.input, manifest, date.fromisoformat(floor) if floor else None)
         args.output.mkdir(parents=True, exist_ok=True)
         (args.output / "olist_quality.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
         (args.output / "olist_quality.md").write_text(markdown(report), encoding="utf-8")

@@ -1,0 +1,15 @@
+# Connection profile. Contains NO credentials: every value is read from environment variables, which
+# `python -m src.analytics` fills from the local .env (never committed). Defaults match .env.example.
+olist:
+  target: dev
+  outputs:
+    dev:
+      type: postgres
+      host: "{{ env_var('POSTGRES_HOST', 'localhost') }}"
+      port: "{{ env_var('POSTGRES_PORT', '5433') | int }}"
+      dbname: "{{ env_var('POSTGRES_DB', 'ecommerce_dw') }}"
+      user: "{{ env_var('POSTGRES_USER', 'olist') }}"
+      password: "{{ env_var('POSTGRES_PASSWORD') }}"
+      schema: analytics
+      threads: 4
+      connect_timeout: 10

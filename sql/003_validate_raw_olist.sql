@@ -51,7 +51,7 @@ SELECT expected.source_file, files.source_sha256, files.source_rows,
        COALESCE(loaded.loaded_rows, 0) AS loaded_rows,
        COALESCE(loaded.loaded_rows = files.source_rows
            AND loaded.first_record = 1 AND loaded.last_record = files.source_rows, false) AS matches,
-       files.loaded_at
+       coalesce(files.activated_at, files.loaded_at) AS selected_at
 FROM expected
 LEFT JOIN raw.olist_ingested_files AS files ON files.source_file = expected.source_file
 LEFT JOIN loaded ON loaded._source_file = files.source_file

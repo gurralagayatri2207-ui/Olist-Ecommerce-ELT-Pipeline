@@ -20,8 +20,8 @@ RECONCILE_SQL = "003_validate_raw_olist.sql"
 MODEL_FILES = ("010_staging.sql", "020_intermediate.sql", "030_marts.sql")
 CHECK_FILE = "040_data_quality.sql"
 SEVERITIES = ("error", "warn")
-# Distinct from the loader's lock so a transform waits for (and never overlaps) another transform.
-ADVISORY_LOCK = (1794468187, 1750492462)
+# Share the loader lock so verification and staging see the same batch.
+ADVISORY_LOCK = (1794468187, 1750492461)
 
 _MARKER = re.compile(r"^--\s*(model|check):\s*(.*?)\s*$")
 _MODEL_NAME = re.compile(r"^[a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*$")
@@ -150,13 +150,13 @@ def verify_raw(cursor: Any, sql_dir: Path = SQL_DIR) -> str:
     return sha256(canonical.encode()).hexdigest()
 
 
-def _already_built(cursor: Any, fingerprint: str) -> bool:
+def _already_built(cursor: Any, fingerprint: str, models: list[str]) -> bool:
     cursor.execute("""
         SELECT source_fingerprint FROM audit.pipeline_runs
         WHERE status = 'succeeded' ORDER BY finished_at DESC LIMIT 1
     """)
     row = cursor.fetchone()
-    cursor.execute("SELECT to_regclass('mart.fct_orders') IS NOT NULL")
+    cursor.execute("SELECT bool_and(to_regclass(name) IS NOT NULL) FROM unnest(%s::text[]) t(name)", (models,))
     return row is not None and row[0] == fingerprint and cursor.fetchone()[0]
 
 
@@ -169,14 +169,17 @@ def run(cursor: Any, run_id: str, *, full_refresh: bool = False, sql_dir: Path =
     summary = summary if summary is not None else RunSummary(run_id, full_refresh=full_refresh)
     cursor.execute("SELECT pg_advisory_xact_lock(%s, %s)", ADVISORY_LOCK)
     cursor.execute((sql_dir / AUDIT_DDL).read_text(encoding="utf-8"))
-    summary.source_fingerprint = verify_raw(cursor, sql_dir)
-
-    if not full_refresh and _already_built(cursor, summary.source_fingerprint):
-        summary.status, summary.reason = "skipped", "RAW unchanged since the last successful build"
+    digest = sha256(verify_raw(cursor, sql_dir).encode())
+    for filename in (*MODEL_FILES, CHECK_FILE, RECONCILE_SQL):
+        digest.update(sha256((sql_dir / filename).read_bytes()).digest())
+    summary.source_fingerprint = digest.hexdigest()
+    models = [b.name for file in MODEL_FILES for b in load_blocks(file, sql_dir) if b.kind == "model"]
+    skip = not full_refresh and _already_built(cursor, summary.source_fingerprint, models)
+    if skip:
+        summary.status, summary.reason = "skipped", "RAW and SQL unchanged since the last successful build"
         LOGGER.info("Skipped: %s (use --full-refresh to rebuild)", summary.reason)
-        return summary
 
-    for filename in MODEL_FILES:
+    for filename in (() if skip else MODEL_FILES):
         for block in load_blocks(filename, sql_dir):
             started = time.perf_counter()
             cursor.execute(block.sql)
@@ -193,7 +196,10 @@ def run(cursor: Any, run_id: str, *, full_refresh: bool = False, sql_dir: Path =
         cursor.execute(block.sql)
         if block.kind != "check":
             continue
-        failing = int(cursor.fetchone()[0] or 0)
+        failing = cursor.fetchone()[0]
+        if failing is None or failing < 0:
+            raise TransformationError(f"Invalid failure count for {block.name}")
+        failing = int(failing)
         result = CheckResult(block.name, block.severity, failing, block.description)
         summary.checks.append(result)
         level = logging.INFO if result.passed else (logging.ERROR if result.severity == "error" else logging.WARNING)
@@ -203,6 +209,9 @@ def run(cursor: Any, run_id: str, *, full_refresh: bool = False, sql_dir: Path =
         names = ", ".join(c.name for c in summary.failed_errors)
         raise TransformationError(f"{len(summary.failed_errors)} error check(s) failed: {names}")
 
+    if skip:
+        _record(cursor, summary, "verified", None, started_at=None)
+        return summary
     _record(cursor, summary, "succeeded", None, started_at=None)
     summary.status = "succeeded"
     return summary
@@ -210,8 +219,8 @@ def run(cursor: Any, run_id: str, *, full_refresh: bool = False, sql_dir: Path =
 
 def _record(cursor: Any, summary: RunSummary, status: str, error: str | None, started_at: Any) -> None:
     cursor.execute("""
-        INSERT INTO audit.pipeline_runs (run_id, started_at, status, full_refresh, source_fingerprint, models, error)
-        VALUES (%s, coalesce(%s, transaction_timestamp()), %s, %s, %s, %s::jsonb, %s)
+        INSERT INTO audit.pipeline_runs (run_id, started_at, finished_at, status, full_refresh, source_fingerprint, models, error)
+        VALUES (%s, coalesce(%s, transaction_timestamp()), clock_timestamp(), %s, %s, %s, %s::jsonb, %s)
     """, (summary.run_id, started_at, status, summary.full_refresh, summary.source_fingerprint,
           json.dumps(summary.models), error))
     for check in summary.checks:

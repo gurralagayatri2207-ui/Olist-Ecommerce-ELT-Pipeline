@@ -1,0 +1,19 @@
+version: 2
+models:
+  - name: int_customer_months
+    description: One row per buyer and calendar month with a valid purchase.
+    columns:
+      - {name: activity_key, description: Buyer and month, data_tests: [unique, not_null]}
+      - {name: customer_unique_id, description: Stable buyer ID}
+      - {name: purchase_month, description: Active month}
+      - {name: cohort_month, description: First valid purchase month}
+  - name: customer_retention
+    description: Monthly activity of each acquisition cohort through the last observed valid sales month.
+    columns:
+      - {name: cohort_key, description: Cohort and observation month, data_tests: [unique, not_null]}
+      - {name: cohort_month, description: Acquisition month}
+      - {name: activity_month, description: Observed month including months without returns}
+      - {name: months_since_first, description: Calendar months since acquisition}
+      - {name: cohort_size, description: Distinct buyers acquired}
+      - {name: active_customers, description: Distinct cohort buyers purchasing this month}
+      - {name: retention_pct, description: Active share of original buyers in percent, data_tests: [not_null, is_percentage]}

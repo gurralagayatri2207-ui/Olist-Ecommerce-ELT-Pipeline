@@ -177,7 +177,7 @@
         "critical": true
       }
     },
-    "key": [],
+    "key": ["review_id", "order_id"],
     "references": {
       "order_id": "orders.order_id"
     }

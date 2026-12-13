@@ -1,0 +1,46 @@
+# dbt Business Analytics layer for the Olist E-Commerce ELT Pipeline.
+#
+# Sources are the warehouse tables built by `python -m src.transformation` (schemas staging, intermediate, mart).
+# This project does not rebuild them: it reads the conformed star schema and publishes business-question models.
+#
+# Every model is a TABLE, never a view: the warehouse rebuild uses DROP TABLE ... CASCADE, which would silently
+# drop any view that depends on a warehouse table. Tables have no catalog dependency, so a warehouse full refresh
+# never removes the analytics layer; the next `dbt build` refreshes it.
+#
+# Run through the wrapper, which supplies the connection from .env without printing it:
+#     python -m src.analytics            # dbt build = run models + all tests
+name: olist_analytics
+version: "1.0.0"
+config-version: 2
+require-dbt-version: [">=1.10.0", "<2.0.0"]
+
+profile: olist
+
+model-paths: ["models"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+clean-targets: ["target"]
+
+flags:
+  send_anonymous_usage_stats: false
+  partial_parse: true
+
+vars:
+  # Order statuses whose orders never become revenue (documented in models/docs.md -> kpi_valid_order).
+  non_revenue_statuses: ["canceled", "unavailable"]
+  # A month with fewer valid orders than this is flagged is_low_volume_month (start/end of the Olist sample).
+  low_volume_month_orders: 100
+
+models:
+  olist_analytics:
+    +materialized: table
+    staging:
+      +schema: analytics_staging
+    intermediate:
+      +schema: analytics_intermediate
+    marts:
+      +schema: analytics
+
+tests:
+  olist_analytics:
+    +severity: error

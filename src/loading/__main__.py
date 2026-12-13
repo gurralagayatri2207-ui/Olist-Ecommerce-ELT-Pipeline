@@ -17,11 +17,21 @@ from sqlalchemy.exc import SQLAlchemyError
 from src.loading.ingestion import WAREHOUSE, IngestionError, error_details, ingest, preflight
 
 
+def require_validation(sources, path: Path) -> None:
+    result = json.loads(path.read_text(encoding="utf-8"))
+    tables = result.get("tables", {})
+    if result.get("status") != "passed" or any(
+        tables.get(source.table, {}).get("sha256") != source.digest for source in sources
+    ):
+        raise IngestionError("Input differs from a successful validation. Run src.validation again.")
+
+
 def main() -> int:
     settings = {**dotenv_values(".env"), **os.environ}
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", type=Path, default=settings.get("OLIST_DATA_DIR") or "data/raw/olist")
     parser.add_argument("--log-dir", type=Path, default=settings.get("OLIST_INGEST_LOG_DIR") or "logs")
+    parser.add_argument("--require-validation", action="store_true", help="Match snapshots to validation hashes.")
     parser.add_argument("--verify-only", action="store_true", help="Verify files without contacting PostgreSQL.")
     args = parser.parse_args()
 
@@ -49,6 +59,9 @@ def main() -> int:
         with TemporaryDirectory(prefix="olist-", dir=args.log_dir) as temporary:
             sources = preflight(args.input, manifest, Path(temporary), report)
             logger.info("Verified %d files with %d source records", len(sources), sum(file.rows for file in sources))
+            if args.require_validation:
+                reports = Path(settings.get("OLIST_REPORT_DIR") or "data/processed")
+                require_validation(sources, reports / "olist_quality.json")
             if not args.verify_only:
                 ingest(sources, report)
         report.update(status="verified" if args.verify_only else "committed", phase="complete")

@@ -1,0 +1,161 @@
+version: 2
+
+models:
+  - name: delivery_kpi_summary
+    description: >
+      **Business questions:** How long does delivery take, how accurate are delivery estimates, what share of
+      orders arrive late, what does freight cost, and how does lateness affect reviews? One row of headline
+      delivery KPIs. {{ doc('kpi_delivered_order') }} {{ doc('kpi_late_delivery') }}
+    columns:
+      - name: kpi_scope
+        description: Primary key; always 'all_time'.
+        tests: [unique, not_null]
+      - name: delivered_orders
+        description: "{{ doc('kpi_delivered_order') }}"
+        tests: [not_null]
+      - name: valid_orders_not_delivered
+        description: Valid orders not (yet) delivered, e.g. shipped, invoiced, processing.
+      - name: avg_delivery_days
+        description: "Mean. {{ doc('kpi_delivery_days') }}"
+        tests: [not_null, is_non_negative]
+      - name: median_delivery_days
+        description: Median delivery duration.
+      - name: p90_delivery_days
+        description: 90th percentile delivery duration (9 in 10 orders arrive within this).
+      - name: avg_estimated_delivery_days
+        description: Mean promised delivery time.
+      - name: avg_days_vs_estimate
+        description: "Mean. {{ doc('kpi_days_vs_estimate') }}"
+      - name: late_orders
+        description: Delivered orders that arrived after the estimated date.
+      - name: late_delivery_pct
+        description: "{{ doc('kpi_late_delivery') }}"
+        tests: [not_null, is_percentage]
+      - name: on_estimated_day_pct
+        description: Share delivered exactly on the estimated day.
+        tests: [is_percentage]
+      - name: early_delivery_pct
+        description: Share delivered before the estimated day.
+        tests: [is_percentage]
+      - name: avg_freight_per_order
+        description: Mean freight per delivered order (BRL).
+      - name: freight_pct_of_product_value
+        description: "{{ doc('kpi_freight_ratio') }}"
+      - name: avg_review_score_on_time
+        description: Mean review score of orders delivered on time or early.
+      - name: avg_review_score_late
+        description: Mean review score of late orders.
+
+  - name: delivery_estimate_accuracy
+    description: >
+      **Business questions:** How do actual deliveries compare with the date promised to the customer, and
+      how does lateness affect satisfaction? Delivered orders in 7 bands of (delivery date − estimated date).
+      {{ doc('kpi_days_vs_estimate') }}
+    columns:
+      - name: accuracy_band_order
+        description: Primary key and sort order (1 = earliest … 7 = latest).
+        tests: [unique, not_null]
+      - name: accuracy_band
+        description: Band label.
+        tests:
+          - unique
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['15+ days early', '8-14 days early', '1-7 days early', 'on estimated day',
+                         '1-3 days late', '4-7 days late', '8+ days late']
+      - name: is_late
+        description: The band is late (after the estimated date).
+      - name: delivered_orders
+        description: Delivered orders in the band.
+        tests: [not_null, is_non_negative]
+      - name: pct_of_delivered_orders
+        description: Share of delivered orders.
+        tests: [is_percentage]
+      - name: avg_days_vs_estimate
+        description: Mean days vs estimate in the band.
+      - name: avg_delivery_days
+        description: Mean actual delivery duration.
+      - name: avg_estimated_delivery_days
+        description: Mean promised delivery time.
+      - name: avg_review_score
+        description: "{{ doc('kpi_review_score') }}"
+      - name: low_review_pct
+        description: Share of reviewed orders with an average score of 2 or less.
+        tests: [is_percentage]
+
+  - name: delivery_freight_analysis
+    description: >
+      **Business questions:** What drives freight cost? Freight by shipping route (seller and customer in the
+      same state or not) and product weight band, at item grain for items of valid orders.
+      {{ doc('kpi_freight_ratio') }}
+    columns:
+      - name: freight_segment_key
+        description: Primary key, `<route> | <weight band>`.
+        tests: [unique, not_null]
+      - name: shipping_route
+        description: intrastate (seller and customer in the same state) or interstate.
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [intrastate, interstate]
+      - name: weight_band
+        description: Product weight band.
+        tests: [not_null]
+      - name: weight_band_order
+        description: Sort order of the weight band.
+      - name: items_shipped
+        description: Items in the segment.
+        tests: [not_null, is_non_negative]
+      - name: orders
+        description: Distinct orders with an item in the segment (an order can span segments).
+      - name: total_freight
+        description: Σ freight (BRL).
+        tests: [not_null, is_non_negative]
+      - name: total_product_value
+        description: Σ item price (BRL).
+      - name: avg_freight_per_item
+        description: Mean freight per item.
+      - name: avg_price_per_item
+        description: Mean item price.
+      - name: freight_pct_of_product_value
+        description: "{{ doc('kpi_freight_ratio') }}"
+      - name: pct_of_total_freight
+        description: Share of all freight.
+        tests: [is_percentage]
+
+  - name: delivery_by_state
+    description: >
+      **Business questions:** Which destination states get the slowest and least reliable delivery, and what
+      do they pay for freight? Delivered orders by customer state.
+    columns:
+      - name: customer_state
+        description: Primary key; destination state (UF).
+        tests: [unique, not_null]
+      - name: delivered_orders
+        description: Delivered orders to the state.
+        tests: [not_null, is_non_negative]
+      - name: avg_delivery_days
+        description: "Mean. {{ doc('kpi_delivery_days') }}"
+      - name: median_delivery_days
+        description: Median delivery duration.
+      - name: avg_estimated_delivery_days
+        description: Mean promised delivery time.
+      - name: avg_days_vs_estimate
+        description: "Mean. {{ doc('kpi_days_vs_estimate') }}"
+      - name: late_orders
+        description: Late delivered orders.
+      - name: late_delivery_pct
+        description: "{{ doc('kpi_late_delivery') }}"
+        tests: [not_null, is_percentage]
+      - name: avg_freight_per_order
+        description: Mean freight per order (BRL).
+      - name: freight_pct_of_product_value
+        description: "{{ doc('kpi_freight_ratio') }}"
+      - name: avg_review_score
+        description: "{{ doc('kpi_review_score') }}"
+      - name: fastest_delivery_rank
+        description: Rank by mean delivery days (1 = fastest).
+      - name: lowest_late_rate_rank
+        description: Rank by late delivery rate (1 = most reliable).

@@ -13,12 +13,12 @@ LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
 $$;
 
 -- model: staging.source_versions
--- The newest committed version of each file. RAW keeps every version; downstream reads only these.
+-- The active committed version of each file. RAW keeps every version; downstream reads only these.
 DROP TABLE IF EXISTS staging.source_versions CASCADE;
 CREATE TABLE staging.source_versions AS
 SELECT DISTINCT ON (source_file) source_file, source_sha256, source_rows, loaded_at
 FROM raw.olist_ingested_files
-ORDER BY source_file, loaded_at DESC, source_sha256;
+ORDER BY source_file, coalesce(activated_at, loaded_at) DESC, source_sha256 DESC;
 ALTER TABLE staging.source_versions ADD PRIMARY KEY (source_file);
 
 -- model: staging.customers

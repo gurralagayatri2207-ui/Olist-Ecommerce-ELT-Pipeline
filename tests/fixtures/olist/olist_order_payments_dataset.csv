@@ -1,0 +1,7 @@
+order_id,payment_sequential,payment_type,payment_installments,payment_value
+o0,1,credit_card,1,12
+o1,1,credit_card,1,12
+o2,1,credit_card,1,12
+o3,1,credit_card,1,12
+o4,1,credit_card,1,12
+o0,2,voucher,1,12

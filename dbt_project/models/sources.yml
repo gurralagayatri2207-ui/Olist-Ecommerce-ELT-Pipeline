@@ -1,0 +1,68 @@
+version: 2
+
+# The warehouse built by `python -m src.transformation` (sql/010_staging.sql, 020_intermediate.sql, 030_marts.sql).
+# dbt only reads these tables. The `warehouse_staging` tables are also used by the reconciliation tests in
+# tests/, which recompute totals along a path that is independent of the mart logic.
+
+sources:
+  - name: warehouse_mart
+    description: >
+      Conformed star schema in the `mart` schema. Items, payments and reviews were already reduced to one row
+      per order in `intermediate` before `fct_orders` joined them, so it carries no join fan-out.
+    schema: mart
+    tables:
+      - name: fct_orders
+        description: One row per order (all 8 statuses) with item, payment, review and delivery measures.
+        columns:
+          - name: order_id
+            tests: [unique, not_null]
+          - name: customer_unique_id
+            tests: [not_null]
+      - name: fct_order_items
+        description: One row per order item with product category and customer/seller state.
+        columns:
+          - name: order_id
+            tests:
+              - not_null
+              - relationships:
+                  arguments:
+                    to: source('warehouse_mart', 'fct_orders')
+                    field: order_id
+      - name: dim_customers
+        description: One row per real customer (customer_unique_id), located at their most recent order.
+        columns:
+          - name: customer_unique_id
+            tests: [unique, not_null]
+      - name: dim_products
+        description: One row per product with its English category (Portuguese name or 'unknown' if untranslated).
+        columns:
+          - name: product_id
+            tests: [unique, not_null]
+      - name: dim_sellers
+        description: One row per seller with location.
+        columns:
+          - name: seller_id
+            tests: [unique, not_null]
+
+  - name: warehouse_staging
+    description: Typed, cleaned copies of the Olist CSVs in the `staging` schema (one table per file).
+    schema: staging
+    tables:
+      - name: orders
+        columns:
+          - name: order_id
+            tests: [unique, not_null]
+      - name: order_items
+      - name: order_payments
+        columns:
+          - name: order_id
+            tests:
+              - not_null
+              - relationships:
+                  arguments:
+                    to: source('warehouse_staging', 'orders')
+                    field: order_id
+      - name: customers
+        columns:
+          - name: customer_id
+            tests: [unique, not_null]

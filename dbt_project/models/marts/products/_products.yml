@@ -1,0 +1,195 @@
+version: 2
+
+models:
+  - name: product_category_performance
+    description: >
+      **Business questions:** Which categories sell the most units and bring the most revenue, and how are they
+      rated? One row per category over items of valid orders. Category revenue sums exactly to total gross
+      revenue. {{ doc('kpi_review_score') }}
+    columns:
+      - name: category
+        description: Primary key; English category.
+        tests: [unique, not_null]
+      - name: items_sold
+        description: Units sold.
+        tests: [not_null, is_non_negative]
+      - name: orders
+        description: Distinct valid orders containing the category.
+      - name: distinct_products
+        description: Distinct products sold.
+      - name: distinct_sellers
+        description: Distinct sellers selling the category.
+      - name: product_revenue
+        description: "{{ doc('kpi_product_revenue') }}"
+      - name: freight_revenue
+        description: "{{ doc('kpi_freight_revenue') }}"
+      - name: gross_revenue
+        description: "{{ doc('kpi_gross_revenue') }}"
+        tests: [not_null, is_non_negative]
+      - name: avg_item_price
+        description: Mean item price.
+      - name: avg_items_per_order
+        description: Units of the category per order containing it.
+      - name: pct_of_revenue
+        description: Share of total gross revenue.
+        tests: [is_percentage]
+      - name: pct_of_items_sold
+        description: Share of all units sold.
+        tests: [is_percentage]
+      - name: revenue_rank
+        description: Rank by gross revenue (1 = largest).
+        tests: [not_null]
+      - name: items_sold_rank
+        description: Rank by units sold (1 = top-selling).
+        tests: [not_null]
+      - name: reviewed_orders
+        description: Distinct orders in the category with a review.
+      - name: avg_review_score
+        description: "{{ doc('kpi_review_score') }}"
+
+  - name: product_performance
+    description: >
+      **Business questions:** Which individual products perform best overall and within their category?
+      One row per product sold in at least one valid order.
+    columns:
+      - name: product_id
+        description: Primary key.
+        tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_products')
+                field: product_id
+      - name: category
+        description: English category.
+        tests: [not_null]
+      - name: weight_band
+        description: Product weight band.
+      - name: items_sold
+        description: Units sold.
+        tests: [not_null, is_non_negative]
+      - name: orders
+        description: Distinct valid orders containing the product.
+      - name: distinct_sellers
+        description: Sellers that sold the product.
+      - name: product_revenue
+        description: "{{ doc('kpi_product_revenue') }}"
+      - name: freight_revenue
+        description: "{{ doc('kpi_freight_revenue') }}"
+      - name: gross_revenue
+        description: "{{ doc('kpi_gross_revenue') }}"
+        tests: [not_null, is_non_negative]
+      - name: avg_price
+        description: Mean selling price.
+      - name: min_price
+        description: Lowest selling price.
+      - name: max_price
+        description: Highest selling price.
+      - name: first_sale_date
+        description: First sale.
+      - name: last_sale_date
+        description: Most recent sale.
+      - name: reviewed_orders
+        description: Distinct orders with the product that have a review.
+      - name: avg_review_score
+        description: "{{ doc('kpi_review_score') }}"
+      - name: pct_of_category_revenue
+        description: Share of its category's gross revenue.
+        tests: [is_percentage]
+      - name: revenue_rank
+        description: Rank by gross revenue across all products.
+      - name: revenue_rank_in_category
+        description: Rank by gross revenue within the category.
+      - name: items_sold_rank_in_category
+        description: Rank by units sold within the category.
+
+  - name: product_category_reviews
+    description: >
+      **Business questions:** Which categories delight or disappoint customers? Review score distribution per
+      category over distinct (category, order) pairs of valid orders. The 1-5 distribution uses each order's
+      latest review; `avg_review_score` uses the order's average review, like the warehouse marts.
+      `is_small_sample` marks categories with fewer than 30 reviewed orders, whose scores are unreliable.
+    columns:
+      - name: category
+        description: Primary key; English category.
+        tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('product_category_performance')
+                field: category
+      - name: reviewed_orders
+        description: Distinct reviewed valid orders containing the category.
+        tests: [not_null]
+      - name: avg_review_score
+        description: "{{ doc('kpi_review_score') }}"
+        tests: [not_null]
+      - name: score_5_pct
+        description: Share of reviewed orders with score 5.
+        tests: [is_percentage]
+      - name: score_4_pct
+        description: Share with score 4.
+        tests: [is_percentage]
+      - name: score_3_pct
+        description: Share with score 3.
+        tests: [is_percentage]
+      - name: score_2_pct
+        description: Share with score 2.
+        tests: [is_percentage]
+      - name: score_1_pct
+        description: Share with score 1.
+        tests: [is_percentage]
+      - name: positive_review_pct
+        description: Share with score 4 or 5.
+        tests: [is_percentage]
+      - name: negative_review_pct
+        description: Share with score 1 or 2.
+        tests: [is_percentage]
+      - name: is_small_sample
+        description: Fewer than 30 reviewed orders.
+      - name: review_score_rank
+        description: Rank by average review score (1 = best rated).
+
+  - name: product_category_orders
+    description: >
+      **Business questions:** How do orders behave per category: how often are they canceled, delivered late,
+      or bought alone versus with other categories? One row per category over ALL orders containing it (any
+      status). Orders without items have no category and are not included.
+    columns:
+      - name: category
+        description: Primary key; English category.
+        tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('product_category_performance')
+                field: category
+      - name: total_orders
+        description: Orders of any status containing the category.
+        tests: [not_null]
+      - name: valid_orders
+        description: Valid orders containing the category.
+      - name: delivered_orders
+        description: Delivered orders containing the category.
+      - name: canceled_orders
+        description: Canceled orders containing the category.
+      - name: unavailable_orders
+        description: Unavailable orders containing the category.
+      - name: cancellation_rate_pct
+        description: (canceled + unavailable) ÷ total_orders × 100.
+        tests: [is_percentage]
+      - name: single_category_orders
+        description: Orders where this is the only category.
+      - name: single_category_order_pct
+        description: Share of the category's orders that contain no other category.
+        tests: [is_percentage]
+      - name: avg_category_items_per_order
+        description: Mean units of the category per order.
+      - name: avg_basket_value
+        description: Mean gross value of the whole valid order (all categories) when it contains this category.
+      - name: late_delivery_pct
+        description: "Late share of delivered orders containing the category. {{ doc('kpi_late_delivery') }}"
+        tests: [is_percentage]

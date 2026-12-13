@@ -1,0 +1,6 @@
+customer_id,customer_unique_id,customer_zip_code_prefix,customer_city,customer_state
+c0,a,01234,City,SP
+c1,a,01234,City,SP
+c2,b,01234,City,SP
+c3,b,01234,City,SP
+c4,c,01234,City,SP

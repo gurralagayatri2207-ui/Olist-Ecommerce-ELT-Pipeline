@@ -1,0 +1,169 @@
+version: 2
+
+models:
+  - name: sales_kpi_summary
+    description: >
+      **Business questions:** What is total sales revenue? How many orders were placed and how many count as
+      sales? What is the average order value? One row of headline sales KPIs over the whole dataset.
+      {{ doc('kpi_valid_order') }} {{ doc('kpi_gross_revenue') }}
+    columns:
+      - name: kpi_scope
+        description: Primary key; always 'all_time'.
+        tests: [unique, not_null]
+      - name: first_purchase_date
+        description: First purchase date in the data.
+      - name: last_purchase_date
+        description: Last purchase date in the data (any status).
+      - name: total_orders
+        description: "{{ doc('kpi_total_orders') }}"
+        tests: [not_null]
+      - name: valid_orders
+        description: "{{ doc('kpi_valid_order') }}"
+        tests: [not_null]
+      - name: excluded_orders
+        description: total_orders − valid_orders (canceled, unavailable, or no items).
+      - name: canceled_orders
+        description: Orders with status canceled.
+      - name: unavailable_orders
+        description: Orders with status unavailable.
+      - name: delivered_orders
+        description: Orders with status delivered.
+      - name: gross_revenue
+        description: "{{ doc('kpi_gross_revenue') }}"
+        tests: [not_null, is_non_negative]
+      - name: product_revenue
+        description: "{{ doc('kpi_product_revenue') }}"
+        tests: [is_non_negative]
+      - name: freight_revenue
+        description: "{{ doc('kpi_freight_revenue') }}"
+        tests: [is_non_negative]
+      - name: delivered_revenue
+        description: Gross value of delivered orders only (a stricter, fulfilled-revenue view).
+      - name: excluded_order_value
+        description: Item value of canceled/unavailable orders, which is not revenue.
+      - name: payments_collected
+        description: Σ payment value of valid orders.
+      - name: average_order_value
+        description: "{{ doc('kpi_average_order_value') }}"
+        tests: [not_null, is_non_negative]
+      - name: avg_items_per_order
+        description: Items per valid order.
+      - name: canceled_or_unavailable_pct
+        description: Share of all orders that are canceled or unavailable.
+        tests: [is_percentage]
+      - name: purchasing_customers
+        description: "{{ doc('kpi_purchasing_customer') }}"
+
+  - name: sales_monthly_revenue
+    description: >
+      **Business questions:** How does revenue trend month by month, and how fast is it growing? One row per
+      calendar month on a gap-free month spine (months with no valid orders appear as zeros, so growth always
+      compares consecutive months). `is_low_volume_month` flags the thin start and end of the Olist sample, whose
+      growth figures are not meaningful.
+    columns:
+      - name: revenue_month
+        description: Primary key; first day of the month.
+        tests: [unique, not_null]
+      - name: year_month
+        description: Month as YYYY-MM.
+        tests: [unique, not_null]
+      - name: total_orders
+        description: Orders placed in the month, any status.
+      - name: canceled_or_unavailable_orders
+        description: Orders placed in the month that were canceled or unavailable.
+      - name: valid_orders
+        description: Valid orders placed in the month.
+        tests: [not_null, is_non_negative]
+      - name: purchasing_customers
+        description: Distinct customers with a valid order in the month.
+      - name: items_sold
+        description: Items in valid orders.
+      - name: product_revenue
+        description: "{{ doc('kpi_product_revenue') }}"
+      - name: freight_revenue
+        description: "{{ doc('kpi_freight_revenue') }}"
+      - name: gross_revenue
+        description: "{{ doc('kpi_gross_revenue') }}"
+        tests: [not_null, is_non_negative]
+      - name: average_order_value
+        description: "{{ doc('kpi_average_order_value') }} Null in months without valid orders."
+      - name: revenue_mom_pct
+        description: >
+          Revenue change vs the previous calendar month, %. Null when this or the previous month is a
+          low-volume month, where growth would be noise.
+      - name: rolling_3m_avg_revenue
+        description: Mean gross revenue of this and the two previous months.
+      - name: cumulative_revenue
+        description: Running total of gross revenue.
+      - name: is_low_volume_month
+        description: Fewer valid orders than var('low_volume_month_orders') (default 100).
+
+  - name: sales_payment_methods
+    description: >
+      **Business questions:** How do customers pay, which methods carry the most value, and how common are
+      installments? One row per payment method over payments of valid orders. {{ doc('kpi_payment_share') }}
+    columns:
+      - name: payment_type
+        description: Primary key; payment method.
+        tests: [unique, not_null]
+      - name: orders_using_method
+        description: Valid orders with at least one payment of this method.
+      - name: primary_method_orders
+        description: Valid orders where this method paid the largest share (each order counted once overall).
+      - name: payment_transactions
+        description: Payment rows of this method.
+      - name: payment_value
+        description: Σ payment value (BRL).
+        tests: [not_null, is_non_negative]
+      - name: pct_of_payment_value
+        description: "{{ doc('kpi_payment_share') }}"
+        tests: [is_percentage]
+      - name: pct_of_orders_using
+        description: Share of paid valid orders that used this method at least once.
+        tests: [is_percentage]
+      - name: avg_payment_value
+        description: Mean payment amount.
+      - name: avg_installments
+        description: Mean number of installments.
+      - name: max_installments
+        description: Largest number of installments.
+      - name: pct_transactions_in_installments
+        description: Share of this method's payments split into more than one installment.
+        tests: [is_percentage]
+      - name: payment_value_rank
+        description: Rank by payment value (1 = largest).
+
+  - name: sales_order_status
+    description: >
+      **Business questions:** What happens to orders after purchase? How much order value is lost to
+      cancellations or unavailability, and how many orders are still in flight? One row per order status over
+      all orders.
+    columns:
+      - name: order_status
+        description: Primary key; Olist order status.
+        tests: [unique, not_null]
+      - name: counts_toward_revenue
+        description: The status counts toward revenue (not canceled/unavailable).
+      - name: orders
+        description: Orders with this status.
+        tests: [not_null, is_non_negative]
+      - name: pct_of_orders
+        description: Share of all orders.
+        tests: [is_percentage]
+      - name: orders_with_items
+        description: Orders with at least one item.
+      - name: valid_orders
+        description: Orders that count as valid sales.
+      - name: gross_order_value
+        description: Σ item value of the status's orders, whether or not it is revenue.
+      - name: recognised_revenue
+        description: Gross value counted as revenue (0 for canceled/unavailable).
+        tests: [not_null]
+      - name: payments_value
+        description: Σ payments of the status's orders.
+      - name: avg_order_value
+        description: gross_order_value ÷ orders_with_items.
+      - name: first_purchase_date
+        description: Earliest purchase with this status.
+      - name: last_purchase_date
+        description: Latest purchase with this status.

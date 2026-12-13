@@ -212,12 +212,16 @@ def test_postgres_builds_marts_from_real_olist_subset_and_rolls_back_on_error(tm
                     cursor.execute("SELECT round(sum(order_value), 2) FROM mart.fct_orders")
                     assert float(cursor.fetchone()[0]) == pytest.approx(expected["order_value"], abs=0.01)
 
-                    assert runner.run(cursor, "test-run-2").status == "skipped"
+                    verified = runner.run(cursor, "test-run-2")
+                    assert verified.status == "skipped"
+                    assert verified.checks == first.checks
+                    cursor.execute("DROP TABLE mart.agg_payment_mix")
+                    assert runner.run(cursor, "repair").status == "succeeded"
 
                     cursor.execute("SAVEPOINT before_broken")
                     summary = runner.RunSummary("test-run-3", full_refresh=True)
                     with pytest.raises(runner.TransformationError, match="deliberately_failing"):
-                        runner.run(cursor, "test-run-3", full_refresh=True, sql_dir=broken_sql, summary=summary)
+                        runner.run(cursor, "test-run-3", sql_dir=broken_sql, summary=summary)
                     assert [c.name for c in summary.failed_errors] == ["deliberately_failing"]
                     cursor.execute("ROLLBACK TO SAVEPOINT before_broken")
                     cursor.execute("SELECT count(*) FROM mart.fct_orders")

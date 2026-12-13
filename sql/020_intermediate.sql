@@ -14,8 +14,11 @@ SELECT geolocation_zip_code_prefix                                           AS 
        mode() WITHIN GROUP (ORDER BY geolocation_city)                       AS city,
        mode() WITHIN GROUP (ORDER BY geolocation_state)                      AS state,
        count(*)                                                              AS observations
-FROM staging.geolocation
-WHERE within_brazil
+FROM (
+    SELECT DISTINCT geolocation_zip_code_prefix, geolocation_lat, geolocation_lng,
+                    geolocation_city, geolocation_state
+    FROM staging.geolocation WHERE within_brazil
+) AS unique_points
 GROUP BY geolocation_zip_code_prefix;
 ALTER TABLE intermediate.zip_geolocation ADD PRIMARY KEY (zip_code_prefix);
 

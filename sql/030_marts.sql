@@ -206,7 +206,9 @@ ALTER TABLE mart.agg_monthly_sales ADD PRIMARY KEY (month);
 DROP TABLE IF EXISTS mart.agg_seller_performance CASCADE;
 CREATE TABLE mart.agg_seller_performance AS
 WITH seller_orders AS (
-    SELECT DISTINCT i.seller_id, f.order_id, f.is_delivered_late, f.delivery_days, f.avg_review_score
+    SELECT DISTINCT i.seller_id, f.order_id, f.avg_review_score,
+           CASE WHEN f.order_status = 'delivered' THEN f.is_delivered_late END AS is_delivered_late,
+           CASE WHEN f.order_status = 'delivered' THEN f.delivery_days END AS delivery_days
     FROM mart.fct_order_items i
     JOIN mart.fct_orders f USING (order_id)
     WHERE i.is_revenue_order
@@ -247,17 +249,20 @@ ALTER TABLE mart.agg_seller_performance ADD PRIMARY KEY (seller_id);
 -- model: mart.agg_category_performance
 DROP TABLE IF EXISTS mart.agg_category_performance CASCADE;
 CREATE TABLE mart.agg_category_performance AS
-WITH category_sales AS (
+WITH category_orders AS (
+    SELECT category, order_id, count(*) AS units, sum(price) AS subtotal, sum(item_total) AS gross
+    FROM mart.fct_order_items WHERE is_revenue_order
+    GROUP BY category, order_id
+), category_sales AS (
     SELECT i.category,
-           count(*)                         AS items_sold,
+           sum(i.units)::bigint             AS items_sold,
            count(DISTINCT i.order_id)       AS orders,
-           sum(i.price)                     AS items_value,
-           sum(i.item_total)                AS revenue,
-           round(avg(i.price), 2)           AS avg_item_price,
+           sum(i.subtotal)                  AS items_value,
+           sum(i.gross)                     AS revenue,
+           round(sum(i.subtotal) / sum(i.units), 2)           AS avg_item_price,
            round(avg(f.avg_review_score), 2) AS avg_review_score
-    FROM mart.fct_order_items i
+    FROM category_orders i
     JOIN mart.fct_orders f USING (order_id)
-    WHERE i.is_revenue_order
     GROUP BY i.category
 )
 SELECT category,
@@ -267,7 +272,7 @@ SELECT category,
        revenue,
        avg_item_price,
        avg_review_score,
-       round(100.0 * revenue / sum(revenue) OVER (), 2)    AS revenue_share_pct,
+       round(100.0 * revenue / nullif(sum(revenue) OVER (), 0), 2)    AS revenue_share_pct,
        rank() OVER (ORDER BY revenue DESC)                 AS revenue_rank
 FROM category_sales;
 ALTER TABLE mart.agg_category_performance ADD PRIMARY KEY (category);
@@ -296,12 +301,12 @@ SELECT p.payment_type,
        count(DISTINCT p.order_id)                                       AS orders,
        count(*)                                                         AS payments,
        sum(p.payment_value)                                             AS payment_value,
-       round(100.0 * sum(p.payment_value) / sum(sum(p.payment_value)) OVER (), 2) AS value_share_pct,
+       round(100.0 * sum(p.payment_value) / nullif(sum(sum(p.payment_value)) OVER (), 0), 2) AS value_share_pct,
        round(avg(p.payment_installments), 2)                            AS avg_installments,
        round(avg(p.payment_value), 2)                                   AS avg_payment_value
 FROM staging.order_payments p
 JOIN mart.fct_orders f USING (order_id)
-WHERE f.is_revenue_order
+WHERE f.is_revenue_order AND f.has_items
 GROUP BY p.payment_type;
 ALTER TABLE mart.agg_payment_mix ADD PRIMARY KEY (payment_type);
 
