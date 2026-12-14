@@ -1,4 +1,158 @@
-# Olist E-Commerce ELT Data Pipeline
+# Olist E-Commerce ELT Pipeline
+
+**End-to-end data engineering and business analytics | Python · PostgreSQL · SQL · dbt**
+
+[![CI](https://github.com/gurralagayatri2207-ui/Olist-Ecommerce-ELT-Pipeline/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/gurralagayatri2207-ui/Olist-Ecommerce-ELT-Pipeline/actions/workflows/ci.yml) ![Python](https://img.shields.io/badge/Python-3.14-3776AB) ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1) ![dbt](https://img.shields.io/badge/dbt-FF694B) ![Docker](https://img.shields.io/badge/Docker-2496ED)
+
+An end-to-end ELT pipeline that transforms nine real-world Brazilian e-commerce data exports into a versioned PostgreSQL warehouse and tested business analytics models. It demonstrates reproducible ingestion, dimensional modeling, data quality gates and auditable KPI calculations.
+
+[Results](#project-results) · [Architecture](#system-architecture) · [Features](#features) · [Quick start](#quick-start) · [Testing](#testing-and-verification) · [Roadmap](#roadmap)
+
+## Project results
+
+| Engineering metric | Result |
+| --- | ---: |
+| Source CSV files | 9 |
+| RAW records | 1,550,922 |
+| Orders | 99,441 |
+| SQL warehouse models | 26 |
+| dbt analytics models | 25 |
+| Warehouse quality checks | 37 |
+| dbt tests | 217 passed |
+| pytest cases | 70 passed |
+
+Results are from the documented December 13, 2026 local PostgreSQL verification. All 25 blocking warehouse checks passed; 12 warning categories remain visible. Identical-file replay preserved nine ingestion ledger entries.
+
+## Business analytics
+
+| KPI | Result |
+| --- | ---: |
+| Valid orders | 98,199 |
+| Gross revenue | R$ 15,735,527.03 |
+| Average order value | R$ 160.24 |
+| Unique customers | 96,096 |
+| Repeat purchasing customer rate | 3.04% |
+| Average delivery time | 12.56 days |
+| Late delivery rate | 6.77% |
+
+Revenue includes item price and freight for valid orders. See the detailed reference below for KPI definitions, reconciliation and dataset attribution.
+
+## System architecture
+
+```mermaid
+flowchart TD
+    CSV[9 original Olist CSVs] --> V[Python validation and data contracts]
+    V --> L[PostgreSQL COPY and SHA-256 versioning]
+    L --> RAW[(RAW)]
+    RAW --> STG[STAGING: clean and type]
+    STG --> INT[INTERMEDIATE: enforce join grain]
+    INT --> MART[MART: facts and dimensions]
+    MART --> DQ[Blocking and warning quality checks]
+    DQ --> DBT[dbt business analytics]
+    DBT --> TEST[217 dbt tests]
+    TEST --> BI[Power BI report specification]
+    AF[Airflow DAG: implemented, scheduling pending] -. orchestrates .-> V
+    CSV -. optional path .-> SP[PySpark sales job: local smoke test]
+    SP -. planned cloud execution .-> AZ[Azure ADLS / Databricks]
+```
+
+PostgreSQL is the primary warehouse. The optional Spark sales path is separate and has not been deployed to Azure. Power BI is currently a report specification, not a published dashboard.
+
+## Features
+
+| Capability | Implementation |
+| --- | --- |
+| Data contracts | Manifest-driven CSV validation, schema checks and quality reports |
+| RAW ingestion | Transactional COPY, SHA-256 file history, row-count reconciliation |
+| Transformation | Typed staging, grain-safe intermediate models, star schema and aggregates |
+| Reliability | Transactional builds, rollback on blocking checks, replay and fingerprint-based skips |
+| Business analytics | Sales, customer retention, delivery and product models with dbt |
+| Observability | Audit tables, per-model timings, structured logs and quality reports |
+| Orchestration | Five-task daily Airflow DAG; import verified, scheduling pending |
+| Distributed processing | Optional PySpark monthly sales job; synthetic local smoke test |
+
+## Technology stack
+
+| Layer | Technologies |
+| --- | --- |
+| Validation and ingestion | Python, PyYAML, psycopg2, SQLAlchemy |
+| Warehouse | PostgreSQL 17, SQL, dimensional modeling |
+| Analytics | dbt-core, dbt-postgres |
+| Orchestration | Apache Airflow DAG |
+| Optional distributed path | PySpark, Parquet; Delta and ADLS cloud verification pending |
+| Delivery and testing | Docker Compose, pytest, GitHub Actions |
+
+## Engineering highlights
+
+- Preserve original source values and track complete-file versions with SHA-256.
+- Avoid order-level join fan-out by pre-aggregating items, payments and reviews.
+- Roll back warehouse transformations when blocking quality checks fail.
+- Reconcile analytics breakdowns with independently recomputed business totals.
+- Verify unchanged-file replay without reloading duplicate records.
+- Document every dbt model and all 326 analytics columns.
+
+## Quick start
+
+Install Python 3.14 and Docker Desktop. Download the nine CSVs from the [Olist Kaggle dataset](https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce) into `data/raw/olist/`.
+
+```powershell
+python -m venv .venv
+./.venv/Scripts/python -m pip install -r requirements.txt
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+# Set POSTGRES_PASSWORD in .env before starting.
+docker compose -f docker/compose.yml --env-file .env up -d --wait
+./.venv/Scripts/python -m src.pipeline
+```
+
+On Linux/macOS use `.venv/bin/python`. PostgreSQL is exposed locally on port 5433 by default. See [operations](docs/operations.md) for recovery and the expanded reference for individual commands.
+
+## Repository structure
+
+```text
+Olist-Ecommerce-ELT-Pipeline/
+├── src/              # Validation, loading, transformation and analytics CLI
+├── sql/              # RAW, staging, intermediate, marts and quality checks
+├── dbt_project/      # Business models, documentation and tests
+├── dags/             # Airflow orchestration
+├── azure/            # Optional Spark sales job
+├── config/           # Source data contract
+├── docker/           # PostgreSQL Compose configuration
+├── tests/            # Unit, integration and synthetic fixture tests
+└── docs/             # Architecture, audits and operational guides
+```
+
+## Testing and verification
+
+```powershell
+./.venv/Scripts/python -m pytest -q
+./.venv/Scripts/python -m src.analytics
+```
+
+CI uses synthetic fixtures and a disposable PostgreSQL service. It checks builds, replay, KPI reconciliation and DAG import without distributing the original dataset. See [CI history](https://github.com/gurralagayatri2207-ui/Olist-Ecommerce-ELT-Pipeline/actions) and the [engineering audit](docs/audit.md).
+
+## Roadmap
+
+- [x] CSV validation, versioned RAW ingestion and SQL warehouse
+- [x] dbt business analytics, reconciliation and automated CI
+- [x] Airflow DAG implementation and optional Spark sales smoke test
+- [ ] Verify live Airflow scheduling and failure recovery
+- [ ] Extend and validate distributed Spark models on the full dataset
+- [ ] Provision Azure resources and verify ADLS/Delta/Databricks execution
+- [ ] Build Power BI report and validate refresh
+- [ ] Improve operational alerting and incremental transformation strategy
+
+## Documentation
+
+[Architecture](docs/architecture.md) · [Operations](docs/operations.md) · [Audit](docs/audit.md) · [Azure path](docs/azure.md) · [Power BI specification](docs/power-bi.md)
+
+## Dataset and attribution
+
+Brazilian E-Commerce Public Dataset by Olist, published on [Kaggle](https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce) under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). The original CSVs are not distributed here. The dataset license restricts commercial use and requires appropriate attribution and share-alike for adaptations. A separate code license has not yet been selected.
+
+## Detailed setup and technical reference
+
+<details>
+<summary>Expand original warehouse design, setup, KPI definitions, commands and validation evidence</summary>
 
 An end-to-end ELT pipeline over the **Brazilian E-Commerce Public Dataset by Olist** (about 100k orders placed from 2016 to 2018). The original CSVs are validated, loaded unchanged into a versioned PostgreSQL RAW layer, and then transformed in SQL into STAGING, INTERMEDIATE and analytics-ready MART tables. Data quality checks run on every build. A **dbt Business Analytics layer** on top answers sales, customer, delivery and product questions, with 217 dbt tests covering contracts and KPI reconciliation.
 
@@ -283,3 +437,5 @@ GitHub Actions uses a disposable PostgreSQL service, runs pytest, builds and rep
 ## License and attribution
 
 Data: Brazilian E-Commerce Public Dataset by Olist, [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). The CSVs are not included in this repository. Choose a license for the code (for example, MIT) before publishing.
+
+</details>
